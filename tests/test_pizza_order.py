@@ -256,9 +256,7 @@ class PizzaOrderTests(unittest.TestCase):
                                         f"Размер: {size_label}\nНапиток: {drink_label}"
                                     ),
                                 ),
-                                call.answer_callback_query(
-                                    callback_query_id="callback-123"
-                                ),
+                                call.answer_callback_query(callback_query_id="callback-123"),
                             ],
                         )
 

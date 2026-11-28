@@ -35,8 +35,7 @@ def inline_keyboard(
 ) -> dict[str, list[list[dict[str, str]]]]:
     return {
         "inline_keyboard": [
-            [{"text": label, "callback_data": callback_data}]
-            for callback_data, label in options
+            [{"text": label, "callback_data": callback_data}] for callback_data, label in options
         ]
     }
 
