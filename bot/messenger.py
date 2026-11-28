@@ -10,3 +10,11 @@ class Messenger(ABC):
     @abstractmethod
     def send_message(self, **params: object) -> dict[str, Any]:
         raise NotImplementedError
+
+    @abstractmethod
+    def delete_message(self, **params: object) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
+    def answer_callback_query(self, **params: object) -> bool:
+        raise NotImplementedError

@@ -23,6 +23,18 @@ class TelegramMessenger(Messenger):
             raise RuntimeError("Telegram API returned an invalid message result")
         return result
 
+    def delete_message(self, **params: object) -> bool:
+        result = self._request("deleteMessage", params)
+        if not isinstance(result, bool):
+            raise RuntimeError("Telegram API returned an invalid delete result")
+        return result
+
+    def answer_callback_query(self, **params: object) -> bool:
+        result = self._request("answerCallbackQuery", params)
+        if not isinstance(result, bool):
+            raise RuntimeError("Telegram API returned an invalid callback result")
+        return result
+
     def _request(self, method: str, params: dict[str, object]) -> Any:
         request = urllib.request.Request(
             url=f"{self._url}/{method}",
@@ -31,9 +43,14 @@ class TelegramMessenger(Messenger):
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            payload: dict[str, Any] = json.loads(response.read())
+            payload: Any = json.loads(response.read())
 
-        if not payload.get("ok", False):
-            raise RuntimeError(str(payload.get("description", "Telegram API request failed")))
+        if not isinstance(payload, dict) or not payload.get("ok", False):
+            description = (
+                payload.get("description", "Telegram API request failed")
+                if isinstance(payload, dict)
+                else "Telegram API returned an invalid response"
+            )
+            raise RuntimeError(str(description))
 
         return payload.get("result")
