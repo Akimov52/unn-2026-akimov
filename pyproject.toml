@@ -1,7 +1,7 @@
 [project]
 name = "telegram-echo-bot"
 version = "0.1.0"
-description = "A small Telegram text echo bot for the UNN 2026 assignment"
+description = "Telegram pizza ordering bot with persistent SQLite orders"
 requires-python = ">=3.12"
 dependencies = []
 

@@ -1,64 +1,104 @@
-# Telegram echo bot
+# Telegram pizza ordering bot
 
-Учебный Telegram-бот: повторяет **точно тот же текст**, который получил. Фото, стикеры,
-голосовые сообщения, callback-запросы и любые другие нетекстовые обновления игнорируются.
+Учебный Telegram-бот для оформления заказа пиццы. Пользователь отправляет /start, затем выбирает пиццу, размер и напиток с помощью inline-кнопок. Незавершённый заказ каждого пользователя сохраняется в SQLite и переживает перезапуск процесса.
+
+## Сценарий заказа
+
+/start → Пицца → Размер → Напиток → Итог
+
+Для каждого callback бот удаляет сообщение с нажатой клавиатурой, отправляет следующий экран и подтверждает callback-запрос. Повторный /start очищает предыдущий выбор и начинает новый заказ.
 
 ## Архитектура
 
-- `bot/messenger.py` — интерфейс `Messenger`, от которого зависят остальные компоненты.
-- `bot/telegram_messenger.py` — HTTP-адаптер Telegram Bot API. Все запросы идут через адрес,
-  собранный из `TELEGRAM_BASE_URL` и `TELEGRAM_TOKEN`.
-- `bot/long_polling.py` — получение обновлений пачками и управление `offset`.
-- `bot/dispatcher.py` — передача обновлений зарегистрированным обработчикам.
-- `bot/handlers/message_text.py` — единственный handler; обрабатывает только текстовые сообщения.
-- `tests/` — отдельные тесты long polling, dispatcher и handler.
+- bot/messenger.py — абстрактный интерфейс Bot API.
+- bot/telegram_messenger.py — HTTP-реализация интерфейса; запросы идут на {TELEGRAM_BASE_URL}/bot{TELEGRAM_TOKEN}/{method}.
+- bot/long_polling.py — получение message и callback_query, управление offset.
+- bot/dispatcher.py — получение состояния пользователя и передача обновления обработчикам.
+- bot/storage.py — абстракция хранилища и модель пользователя.
+- bot/sqlite_storage.py — реализация хранилища через стандартный sqlite3.
+- bot/catalog.py — единый каталог callback_data и подписей кнопок.
+- bot/handlers/ — регистрация пользователя, команда запуска и три этапа заказа.
 
-Поток зависимостей: `main → long polling → Dispatcher → Handler → Messenger`. Конкретный
-`TelegramMessenger` создаётся только в точке входа и передаётся компонентам через интерфейс
-`Messenger` (Dependency Inversion Principle).
+Поток обработки: long polling → Dispatcher → Handler → Messenger/Storage. Обработчики зависят от интерфейсов Messenger и Storage, а не от HTTP- и SQLite-реализаций.
+
+## Каталог кнопок
+
+| Этап | callback_data | Подпись |
+|---|---|---|
+| Пицца | margherita | Маргарита |
+| Пицца | pepperoni | Пепперони |
+| Пицца | four_cheese | Четыре сыра |
+| Пицца | hawaiian | Гавайская |
+| Пицца | napoletano | Неаполетано |
+| Размер | small | Маленькая (25 см) |
+| Размер | medium | Средняя (33 см) |
+| Размер | large | Большая (40 см) |
+| Напиток | juice | Сок |
+| Напиток | mors | Морс |
+| Напиток | tea | Чай |
+| Напиток | cola | Кола |
+| Напиток | none | Без напитка |
+
+Всего поддерживается 5 × 3 × 5 = 75 комбинаций, включая вариант без напитка.
 
 ## Переменные окружения
 
-| Переменная | Обязательная | Описание |
+| Переменная | Обязательная | Значение по умолчанию |
 |---|---:|---|
-| `TELEGRAM_TOKEN` | Да | Токен бота от BotFather |
-| `TELEGRAM_BASE_URL` | Да | Базовый URL Bot API, например `https://api.telegram.org` |
+| TELEGRAM_TOKEN | Да | — |
+| TELEGRAM_BASE_URL | Нет | https://api.telegram.org |
+| DATABASE_PATH | Нет | database.sqlite3 |
+| MIGRATIONS_DIR | Нет | Каталог migrations проекта |
 
 ## Локальный запуск
 
 ```bash
-uv sync --group dev
+make install
+TELEGRAM_TOKEN="<token>" uv run python -m bot
+```
 
-# Linux/macOS
-TELEGRAM_TOKEN="<token>" TELEGRAM_BASE_URL="https://api.telegram.org" uv run python -m bot
+При необходимости можно явно указать адрес Bot API и путь к базе:
+
+```bash
+TELEGRAM_TOKEN="<token>" TELEGRAM_BASE_URL="https://api.telegram.org" DATABASE_PATH="./data/pizza.sqlite3" uv run python -m bot
 ```
 
 ## Проверки
 
 ```bash
-make install
+make check
+```
+
+Отдельные команды:
+
+```bash
 make test
-make ruff-cs-check       # проверить форматирование
-make ruff-cs-fix         # исправить форматирование
-make ruff-linter-check   # проверить линтер
-make ruff-linter-fix     # автоматически исправить замечания линтера
-make mypy-check          # проверить типы
-make check               # выполнить все проверки
+make ruff-cs-check
+make ruff-cs-fix
+make ruff-linter-check
+make ruff-linter-fix
+make mypy-check
 ```
 
 ## Docker
 
+Сборка:
+
 ```bash
 make build
-
-docker run --rm \
-  -e TELEGRAM_TOKEN="<token>" \
-  -e TELEGRAM_BASE_URL="https://api.telegram.org" \
-  unn-2026-akimov-bot-test
 ```
+
+Запуск с постоянным Docker volume для SQLite:
+
+```bash
+docker volume create pizza-data
+docker run --rm -e TELEGRAM_TOKEN="<token>" -e TELEGRAM_BASE_URL="https://api.telegram.org" -v pizza-data:/data unn-2026-akimov-bot-test
+```
+
+Каталог базы данных находится в /data. При использовании volume файл SQLite переживает пересоздание контейнера.
 
 ## GitHub Actions и GHCR
 
-Workflow `.github/workflows/ci.yml` запускает проверки и сборку Docker-образа при pull request
-в `master`. После push/merge в `master` он также публикует образы с тегами `latest` и commit SHA
-в `ghcr.io/<owner>/<repository>`.
+При Pull Request в master workflow выполняет Ruff, Mypy, unit-тесты и сборку Docker-образа. После push/merge в master образ публикуется в GitHub Container Registry:
+
+ghcr.io/akimov52/unn-2026-akimov:latest
