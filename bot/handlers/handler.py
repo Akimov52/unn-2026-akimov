@@ -17,7 +17,7 @@ class Handler(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         state: str | None,

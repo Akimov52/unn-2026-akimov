@@ -14,7 +14,7 @@ class FallbackHandler(Handler):
             "callback_query" in update or "message" in update
         )
 
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         state: str | None,
@@ -25,15 +25,15 @@ class FallbackHandler(Handler):
             menu = menu_for_state(state)
             if menu is not None:
                 prompt, options = menu
-                answer_callback_with_message(update, messenger, prompt, options)
+                await answer_callback_with_message(update, messenger, prompt, options)
             elif state == FINISHED:
-                answer_callback_with_message(
+                await answer_callback_with_message(
                     update,
                     messenger,
                     "Заказ уже оформлен. Отправьте /start, чтобы начать новый.",
                 )
             else:
-                answer_callback_with_message(
+                await answer_callback_with_message(
                     update,
                     messenger,
                     "Отправьте /start, чтобы начать заказ.",
@@ -46,15 +46,15 @@ class FallbackHandler(Handler):
             target_chat_id = chat_id(update)
             if menu is not None and target_chat_id is not None:
                 prompt, options = menu
-                send_menu(messenger, target_chat_id, prompt, options)
+                await send_menu(messenger, target_chat_id, prompt, options)
             elif state == FINISHED:
-                send_text_for_update(
+                await send_text_for_update(
                     update,
                     messenger,
                     "Заказ уже оформлен. Отправьте /start, чтобы начать новый.",
                 )
             else:
-                send_text_for_update(
+                await send_text_for_update(
                     update,
                     messenger,
                     "Чтобы оформить заказ, отправьте /start.",

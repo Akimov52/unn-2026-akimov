@@ -1,42 +1,67 @@
+import asyncio
 import json
 import os
-import sqlite3
 from typing import Any
+
+import aiosqlite
 
 from bot.storage import Storage, User
 
 
 class SqliteStorage(Storage):
-    def __init__(self, path: str, migrations_dir: str) -> None:
+    def __init__(self, connection: aiosqlite.Connection) -> None:
+        self._connection = connection
+        self._lock = asyncio.Lock()
+
+    @classmethod
+    async def create(cls, path: str, migrations_dir: str) -> "SqliteStorage":
         parent = os.path.dirname(path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        self._connection = sqlite3.connect(path)
-        self._connection.row_factory = sqlite3.Row
-        self._migrate(migrations_dir)
 
-    def add_update(self, update: dict[str, Any], created_at: int) -> None:
-        self._connection.execute(
-            'INSERT INTO telegram_updates (created_at, "update") VALUES (?, ?)',
-            (created_at, json.dumps(update, ensure_ascii=False)),
-        )
-        self._connection.commit()
+        connection = await aiosqlite.connect(path)
+        connection.row_factory = aiosqlite.Row
+        cursor = await connection.execute("PRAGMA journal_mode=WAL")
+        await cursor.close()
+        storage = cls(connection)
+        try:
+            await storage._migrate(migrations_dir)
+        except Exception:
+            await connection.close()
+            raise
+        return storage
 
-    def get_user(self, telegram_user_id: int) -> User | None:
-        row = self._connection.execute(
-            """
-            SELECT id, telegram_user_id, telegram_first_name, telegram_last_name,
-                   telegram_username, created_at, updated_at, state, "order"
-            FROM users
-            WHERE telegram_user_id = ?
-            """,
-            (telegram_user_id,),
-        ).fetchone()
+    async def aclose(self) -> None:
+        async with self._lock:
+            await self._connection.close()
+
+    async def add_update(self, update: dict[str, Any], created_at: int) -> None:
+        async with self._lock:
+            cursor = await self._connection.execute(
+                'INSERT INTO telegram_updates (created_at, "update") VALUES (?, ?)',
+                (created_at, json.dumps(update, ensure_ascii=False)),
+            )
+            await cursor.close()
+            await self._connection.commit()
+
+    async def get_user(self, telegram_user_id: int) -> User | None:
+        async with self._lock:
+            cursor = await self._connection.execute(
+                """
+                SELECT id, telegram_user_id, telegram_first_name, telegram_last_name,
+                       telegram_username, created_at, updated_at, state, "order"
+                FROM users
+                WHERE telegram_user_id = ?
+                """,
+                (telegram_user_id,),
+            )
+            row = await cursor.fetchone()
+            await cursor.close()
         if row is None:
             return None
         return _user_from_row(row)
 
-    def create_user(
+    async def create_user(
         self,
         telegram_user_id: int,
         telegram_first_name: str,
@@ -47,31 +72,43 @@ class SqliteStorage(Storage):
         state: str,
         order: dict[str, str],
     ) -> User:
-        self._connection.execute(
-            """
-            INSERT INTO users (
-                telegram_user_id, telegram_first_name, telegram_last_name,
-                telegram_username, created_at, updated_at, state, "order"
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                telegram_user_id,
-                telegram_first_name,
-                telegram_last_name,
-                telegram_username,
-                created_at,
-                updated_at,
-                state,
-                json.dumps(order, ensure_ascii=False),
-            ),
-        )
-        self._connection.commit()
-        user = self.get_user(telegram_user_id)
-        if user is None:
+        async with self._lock:
+            cursor = await self._connection.execute(
+                """
+                INSERT INTO users (
+                    telegram_user_id, telegram_first_name, telegram_last_name,
+                    telegram_username, created_at, updated_at, state, "order"
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    telegram_user_id,
+                    telegram_first_name,
+                    telegram_last_name,
+                    telegram_username,
+                    created_at,
+                    updated_at,
+                    state,
+                    json.dumps(order, ensure_ascii=False),
+                ),
+            )
+            await cursor.close()
+            await self._connection.commit()
+            cursor = await self._connection.execute(
+                """
+                SELECT id, telegram_user_id, telegram_first_name, telegram_last_name,
+                       telegram_username, created_at, updated_at, state, "order"
+                FROM users
+                WHERE telegram_user_id = ?
+                """,
+                (telegram_user_id,),
+            )
+            row = await cursor.fetchone()
+            await cursor.close()
+        if row is None:
             raise RuntimeError("created user is missing")
-        return user
+        return _user_from_row(row)
 
-    def update_profile(
+    async def update_profile(
         self,
         telegram_user_id: int,
         telegram_first_name: str,
@@ -79,58 +116,59 @@ class SqliteStorage(Storage):
         telegram_username: str | None,
         updated_at: int,
     ) -> None:
-        self._connection.execute(
-            """
-            UPDATE users
-            SET telegram_first_name = ?,
-                telegram_last_name = ?,
-                telegram_username = ?,
-                updated_at = ?
-            WHERE telegram_user_id = ?
-            """,
-            (
-                telegram_first_name,
-                telegram_last_name,
-                telegram_username,
-                updated_at,
-                telegram_user_id,
-            ),
-        )
-        self._connection.commit()
+        async with self._lock:
+            cursor = await self._connection.execute(
+                """
+                UPDATE users
+                SET telegram_first_name = ?,
+                    telegram_last_name = ?,
+                    telegram_username = ?,
+                    updated_at = ?
+                WHERE telegram_user_id = ?
+                """,
+                (
+                    telegram_first_name,
+                    telegram_last_name,
+                    telegram_username,
+                    updated_at,
+                    telegram_user_id,
+                ),
+            )
+            await cursor.close()
+            await self._connection.commit()
 
-    def save_order(
+    async def save_order(
         self,
         telegram_user_id: int,
         state: str,
         order: dict[str, str],
         updated_at: int,
     ) -> None:
-        self._connection.execute(
-            """
-            UPDATE users
-            SET state = ?, "order" = ?, updated_at = ?
-            WHERE telegram_user_id = ?
-            """,
-            (
-                state,
-                json.dumps(order, ensure_ascii=False),
-                updated_at,
-                telegram_user_id,
-            ),
-        )
-        self._connection.commit()
+        async with self._lock:
+            cursor = await self._connection.execute(
+                """
+                UPDATE users
+                SET state = ?, "order" = ?, updated_at = ?
+                WHERE telegram_user_id = ?
+                """,
+                (
+                    state,
+                    json.dumps(order, ensure_ascii=False),
+                    updated_at,
+                    telegram_user_id,
+                ),
+            )
+            await cursor.close()
+            await self._connection.commit()
 
-    def close(self) -> None:
-        self._connection.close()
-
-    def _migrate(self, migrations_dir: str) -> None:
+    async def _migrate(self, migrations_dir: str) -> None:
         names = sorted(name for name in os.listdir(migrations_dir) if name.endswith(".sql"))
         for name in names:
             with open(os.path.join(migrations_dir, name), encoding="utf-8") as sql_file:
-                self._connection.executescript(sql_file.read())
+                await self._connection.executescript(sql_file.read())
 
 
-def _user_from_row(row: sqlite3.Row) -> User:
+def _user_from_row(row: aiosqlite.Row) -> User:
     return User(
         id=_cell_int(row, "id"),
         telegram_user_id=_cell_int(row, "telegram_user_id"),
@@ -144,19 +182,19 @@ def _user_from_row(row: sqlite3.Row) -> User:
     )
 
 
-def _cell(row: sqlite3.Row, name: str) -> object:
+def _cell(row: aiosqlite.Row, name: str) -> object:
     return row[name]
 
 
-def _cell_int(row: sqlite3.Row, name: str) -> int:
+def _cell_int(row: aiosqlite.Row, name: str) -> int:
     return int(str(_cell(row, name)))
 
 
-def _cell_str(row: sqlite3.Row, name: str) -> str:
+def _cell_str(row: aiosqlite.Row, name: str) -> str:
     return str(_cell(row, name))
 
 
-def _cell_optional_str(row: sqlite3.Row, name: str) -> str | None:
+def _cell_optional_str(row: aiosqlite.Row, name: str) -> str | None:
     value = _cell(row, name)
     if value is None:
         return None

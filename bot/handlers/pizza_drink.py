@@ -26,7 +26,7 @@ class PizzaDrinkHandler(Handler):
     def can_handle(self, update: dict[str, Any], state: str | None) -> bool:
         return state == WAITING_FOR_DRINK and telegram_user_id(update) is not None
 
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         _state: str | None,
@@ -40,38 +40,38 @@ class PizzaDrinkHandler(Handler):
 
         selected = choice(DRINKS, callback_data(update))
         if selected is not None:
-            order = remembered_order(storage, user_id)
+            order = await remembered_order(storage, user_id)
             if "type" not in order or "size" not in order:
-                storage.save_order(
+                await storage.save_order(
                     user_id,
                     WAITING_FOR_PIZZA_TYPE,
                     {},
                     self._clock.now(),
                 )
                 if "callback_query" in update:
-                    answer_callback_with_message(update, messenger, PIZZA_PROMPT, PIZZAS)
+                    await answer_callback_with_message(update, messenger, PIZZA_PROMPT, PIZZAS)
                 else:
-                    send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
+                    await send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
                 return HandlerStatus.STOP
 
             order["drink"] = selected
-            storage.save_order(
+            await storage.save_order(
                 telegram_user_id=user_id,
                 state=FINISHED,
                 order=order,
                 updated_at=self._clock.now(),
             )
             if "callback_query" in update:
-                answer_callback_with_message(update, messenger, format_order(order))
+                await answer_callback_with_message(update, messenger, format_order(order))
             else:
-                messenger.send_message(
+                await messenger.send_message(
                     chat_id=target_chat_id,
                     text=format_order(order),
                 )
             return HandlerStatus.STOP
 
         if "callback_query" in update:
-            answer_callback_with_message(update, messenger, DRINK_PROMPT, DRINKS)
+            await answer_callback_with_message(update, messenger, DRINK_PROMPT, DRINKS)
         else:
-            send_menu(messenger, target_chat_id, DRINK_PROMPT, DRINKS)
+            await send_menu(messenger, target_chat_id, DRINK_PROMPT, DRINKS)
         return HandlerStatus.STOP

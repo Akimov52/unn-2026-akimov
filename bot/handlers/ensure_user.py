@@ -15,7 +15,7 @@ class EnsureUserHandler(Handler):
     def can_handle(self, update: dict[str, Any], _state: str | None) -> bool:
         return telegram_user(update) is not None
 
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         _state: str | None,
@@ -32,8 +32,8 @@ class EnsureUserHandler(Handler):
         username = _optional_string(profile, "username")
         now = self._clock.now()
 
-        if storage.get_user(user_id) is None:
-            storage.create_user(
+        if await storage.get_user(user_id) is None:
+            await storage.create_user(
                 telegram_user_id=user_id,
                 telegram_first_name=first_name,
                 telegram_last_name=last_name,
@@ -44,7 +44,7 @@ class EnsureUserHandler(Handler):
                 order={},
             )
         else:
-            storage.update_profile(
+            await storage.update_profile(
                 telegram_user_id=user_id,
                 telegram_first_name=first_name,
                 telegram_last_name=last_name,

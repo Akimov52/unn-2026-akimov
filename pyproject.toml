@@ -1,9 +1,12 @@
 [project]
-name = "telegram-echo-bot"
-version = "0.1.0"
-description = "Telegram pizza ordering bot with persistent SQLite orders"
+name = "telegram-pizza-bot"
+version = "0.2.0"
+description = "Asynchronous Telegram pizza ordering bot"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "aiohttp",
+    "aiosqlite",
+]
 
 [dependency-groups]
 dev = [
