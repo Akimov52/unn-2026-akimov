@@ -24,7 +24,7 @@ class PizzaTypeHandler(Handler):
     def can_handle(self, update: dict[str, Any], state: str | None) -> bool:
         return state == WAITING_FOR_PIZZA_TYPE and telegram_user_id(update) is not None
 
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         _state: str | None,
@@ -38,20 +38,20 @@ class PizzaTypeHandler(Handler):
 
         selected = choice(PIZZAS, callback_data(update))
         if selected is not None:
-            storage.save_order(
+            await storage.save_order(
                 telegram_user_id=user_id,
                 state=WAITING_FOR_PIZZA_SIZE,
                 order={"type": selected},
                 updated_at=self._clock.now(),
             )
             if "callback_query" in update:
-                answer_callback_with_message(update, messenger, SIZE_PROMPT, SIZES)
+                await answer_callback_with_message(update, messenger, SIZE_PROMPT, SIZES)
             else:
-                send_menu(messenger, target_chat_id, SIZE_PROMPT, SIZES)
+                await send_menu(messenger, target_chat_id, SIZE_PROMPT, SIZES)
             return HandlerStatus.STOP
 
         if "callback_query" in update:
-            answer_callback_with_message(update, messenger, PIZZA_PROMPT, PIZZAS)
+            await answer_callback_with_message(update, messenger, PIZZA_PROMPT, PIZZAS)
         else:
-            send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
+            await send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
         return HandlerStatus.STOP

@@ -14,11 +14,7 @@ from bot.catalog import (
 )
 from bot.clock import Clock
 from bot.handlers.handler import Handler, HandlerStatus
-from bot.handlers.reply import (
-    answer_callback_with_message,
-    remembered_order,
-    send_menu,
-)
+from bot.handlers.reply import answer_callback_with_message, remembered_order, send_menu
 from bot.messenger import Messenger
 from bot.storage import Storage
 from bot.telegram_update import callback_data, chat_id, telegram_user_id
@@ -31,7 +27,7 @@ class PizzaSizeHandler(Handler):
     def can_handle(self, update: dict[str, Any], state: str | None) -> bool:
         return state == WAITING_FOR_PIZZA_SIZE and telegram_user_id(update) is not None
 
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         _state: str | None,
@@ -45,35 +41,35 @@ class PizzaSizeHandler(Handler):
 
         selected = choice(SIZES, callback_data(update))
         if selected is not None:
-            order = remembered_order(storage, user_id)
+            order = await remembered_order(storage, user_id)
             if "type" not in order:
-                storage.save_order(
+                await storage.save_order(
                     user_id,
                     WAITING_FOR_PIZZA_TYPE,
                     {},
                     self._clock.now(),
                 )
                 if "callback_query" in update:
-                    answer_callback_with_message(update, messenger, PIZZA_PROMPT, PIZZAS)
+                    await answer_callback_with_message(update, messenger, PIZZA_PROMPT, PIZZAS)
                 else:
-                    send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
+                    await send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
                 return HandlerStatus.STOP
 
             order["size"] = selected
-            storage.save_order(
+            await storage.save_order(
                 telegram_user_id=user_id,
                 state=WAITING_FOR_DRINK,
                 order=order,
                 updated_at=self._clock.now(),
             )
             if "callback_query" in update:
-                answer_callback_with_message(update, messenger, DRINK_PROMPT, DRINKS)
+                await answer_callback_with_message(update, messenger, DRINK_PROMPT, DRINKS)
             else:
-                send_menu(messenger, target_chat_id, DRINK_PROMPT, DRINKS)
+                await send_menu(messenger, target_chat_id, DRINK_PROMPT, DRINKS)
             return HandlerStatus.STOP
 
         if "callback_query" in update:
-            answer_callback_with_message(update, messenger, SIZE_PROMPT, SIZES)
+            await answer_callback_with_message(update, messenger, SIZE_PROMPT, SIZES)
         else:
-            send_menu(messenger, target_chat_id, SIZE_PROMPT, SIZES)
+            await send_menu(messenger, target_chat_id, SIZE_PROMPT, SIZES)
         return HandlerStatus.STOP

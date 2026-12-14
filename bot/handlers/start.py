@@ -16,7 +16,7 @@ class StartHandler(Handler):
     def can_handle(self, update: dict[str, Any], _state: str | None) -> bool:
         return message_text(update) == "/start" and telegram_user_id(update) is not None
 
-    def handle(
+    async def handle(
         self,
         update: dict[str, Any],
         _state: str | None,
@@ -28,11 +28,11 @@ class StartHandler(Handler):
         if user_id is None or target_chat_id is None:
             return HandlerStatus.STOP
 
-        storage.save_order(
+        await storage.save_order(
             telegram_user_id=user_id,
             state=WAITING_FOR_PIZZA_TYPE,
             order={},
             updated_at=self._clock.now(),
         )
-        send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
+        await send_menu(messenger, target_chat_id, PIZZA_PROMPT, PIZZAS)
         return HandlerStatus.STOP
