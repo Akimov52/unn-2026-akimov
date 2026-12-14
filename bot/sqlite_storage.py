@@ -1,6 +1,6 @@
+import asyncio
 import json
 import os
-import asyncio
 from typing import Any
 
 import aiosqlite
